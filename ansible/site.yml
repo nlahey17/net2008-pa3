@@ -1,0 +1,56 @@
+- name: Bootstrap Python in the report container
+  hosts: report
+  gather_facts: false
+  tasks:
+    - name: Check whether Python 3 is present
+      ansible.builtin.raw:
+        test -e /usr/bin/python3
+      register: python_check
+      changed_when: false
+      failed_when: false
+
+    - name: Install Python 3 when it is missing
+      ansible.builtin.raw: apt-get update && apt-get install -y python3
+      when: python_check.rc != 0
+
+- name: Configure the report web server
+  hosts: report
+  tasks:
+    - name: Read the summary JSON from inside the container
+      ansible.builtin.slurp:
+        src: "{{ summary_path }}"
+      register: summary_file
+
+    - name: Parse the summary JSON
+      ansible.builtin.set_fact:
+        summary: "{{ summary_file.content | b64decode | from_json }}"
+
+    - name: Install nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+
+    - name: Write the nginx site file
+      ansible.builtin.template:
+        src: site.conf.j2
+        dest: /etc/nginx/sites-enabled/default
+      notify: Reload nginx
+
+    - name: Write the home page
+      ansible.builtin.template:
+        src: index.html.j2
+        dest: /var/www/html/index.html
+      notify: Reload nginx
+
+    - name: Make sure nginx is running
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+  handlers:
+    - name: Reload nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
