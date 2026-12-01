@@ -10,6 +10,7 @@ TASK=${1:-run} #checks for arguments, if no arguments are present then run
 # make run.sh destroy remove the stack so the next run is from scratch
 if [ "$TASK" = "destroy" ]; then 
     cd infra
+    terraform init
     terraform destroy -auto-approve
     exit 0
 fi
